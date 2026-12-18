@@ -1,7 +1,7 @@
 script: "/entities/plinko/gui/plinko.gui_script"
 fonts {
   name: "druid_text_bold"
-  font: "/druid/fonts/druid_text_bold.font"
+  font: "/entities/plinko/assets/text_bold.font"
 }
 textures {
   name: "druid"

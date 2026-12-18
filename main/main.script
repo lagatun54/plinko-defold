@@ -2,7 +2,9 @@ local monarch = require "monarch.monarch"
 local druid = require("druid.druid")
 
 function init(self)
-    druid.init_window_listener()
+    window.set_listener(function(_, event)
+        druid.on_window_callback(event)
+    end)
     msg.post("#", "show_window_game")
 end
 

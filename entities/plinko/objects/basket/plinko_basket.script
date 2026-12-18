@@ -16,16 +16,12 @@ local function highlight_tint(tint)
 end
 
 function init(self)
-    self.slot = nil
     self.base_scale = go.get_scale()
     self.base_tint = vmath.vector4(1, 1, 1, 1)
 end
 
 function on_message(self, message_id, message)
-    if message_id == hash("configure_basket") then
-        self.slot = message.slot
-        self.points = message.points
-    elseif message_id == hash("set_tint") then
+    if message_id == hash("set_tint") then
         set_tint(self, message.tint)
     elseif message_id == hash("set_base_scale") then
         self.base_scale = message.scale

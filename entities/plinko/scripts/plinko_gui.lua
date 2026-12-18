@@ -1,93 +1,72 @@
-local view = require("entities.plinko.scripts.plinko_view")
+local druid = require("druid.druid")
+local config = require("plinko.config")
+local button_widget = require("widgets.button.button")
+local transform_observer = require("entities.plinko.scripts.plinko_transform_observer")
 
 local M = {}
 M.__index = M
 
-local BUTTONS_OFFSET_Y = 205
-local DEFAULT_NODE_PREFIX = "plinko/"
-local LAUNCH_BALL = hash("launch_ball")
-local LAUNCH_BALLS = hash("launch_balls")
-local ADD_TEST_BALL = hash("add_test_ball")
-local SET_BOARD_TRANSFORM = hash("set_board_transform")
-local SET_BALL_COUNT = hash("set_ball_count")
-
-local function post_renderer(self, message_id, payload)
-    if not self.renderer_url then return false end
-    msg.post(self.renderer_url, message_id, payload)
-    return true
+local function sync_board(self)
+    if not self.renderer_url then return end
+    local position = gui.get_screen_position(self.board)
+    local buttons = gui.get_screen_position(self.buttons)
+    local offset = gui.get_position(self.buttons).y - gui.get_position(self.board).y
+    if offset == 0 then return end
+    local scale = math.abs((buttons.y - position.y) / offset)
+    if scale > 0 then
+        msg.post(self.renderer_url, "set_board_transform", { position = position, scale = scale })
+    end
 end
 
-function M.sync_board_transform(self)
-    if not self.renderer_url then return end
-    local board_position = gui.get_screen_position(self.board_node)
-    local button_position = gui.get_screen_position(self.scale_reference_node)
-    local scale = math.abs(button_position.y - board_position.y) / BUTTONS_OFFSET_Y
-    if scale <= 0 then return end
-    if self.board_position and self.board_position.x == board_position.x
-        and self.board_position.y == board_position.y
-        and self.board_scale == scale then
-        return
-    end
-    self.board_position = board_position
-    self.board_scale = scale
-    post_renderer(self, SET_BOARD_TRANSFORM, {
-        position = board_position,
-        scale = scale,
-    })
+local function add_button(self, template, label, message, ball_type)
+    button_widget.new(self.druid, template, label, function()
+        if self.renderer_url then
+            msg.post(self.renderer_url, message, { ball_type = ball_type })
+        end
+    end)
 end
 
 function M.new(owner, options)
-    options = options or {}
-    local prefix = options.node_prefix or DEFAULT_NODE_PREFIX
+    local prefix = options and options.node_prefix or "plinko/"
+    gui.set_enabled(gui.get_node(prefix .. "root"), true)
     local self = setmetatable({
-        board_node = gui.get_node(prefix .. "board"),
-        scale_reference_node = gui.get_node(prefix .. "drop_2/root"),
+        druid = druid.new(owner),
+        board = gui.get_node(prefix .. "board"),
+        buttons = gui.get_node(prefix .. "Buttons"),
+        ball_count = gui.get_node(prefix .. "ball_count"),
+        timer = gui.get_node(prefix .. "timer"),
     }, M)
-    self.view = view.new(owner, {
-        node_prefix = prefix,
-        on_drop = function(ball_type)
-            return post_renderer(self, LAUNCH_BALL, { ball_type = ball_type })
-        end,
-        on_drop_many = function(launch_type)
-            return post_renderer(self, LAUNCH_BALLS, { ball_type = launch_type })
-        end,
-        on_add_test_ball = function()
-            post_renderer(self, ADD_TEST_BALL)
-        end,
-        on_transform_changed = function()
-            self:sync_board_transform()
-        end,
-    })
-    self.view:bind()
+    self.druid:new(transform_observer, function() sync_board(self) end)
+    add_button(self, prefix .. "drop_1", "drop n", "launch_balls", 2)
+    add_button(self, prefix .. "drop_2", "drop 1", "launch_ball", 2)
+    add_button(self, prefix .. "drop_3", "+1", "add_test_ball")
     return self
 end
 
 function M.configure(self, renderer_url)
     self.renderer_url = renderer_url
-    self:sync_board_transform()
-end
-
-function M.set_ball_count(self, available, maximum, restore_remaining)
-    self.view:set_ball_count(available, maximum, restore_remaining)
+    sync_board(self)
 end
 
 function M.update(self, dt)
-    self.view:update(dt)
+    self.druid:update(dt)
 end
 
 function M.on_input(self, action_id, action)
-    return self.view:on_input(action_id, action)
+    return self.druid:on_input(action_id, action)
 end
 
 function M.on_message(self, message_id, message, sender)
-    if message_id == SET_BALL_COUNT then
-        self:set_ball_count(message.available, message.maximum, message.restore_remaining)
+    if message_id == hash("set_ball_count") then
+        local seconds = message.restore_remaining
+        gui.set_text(self.ball_count, string.format("Balls: %d / %d", message.available, config.MAX_BALLS))
+        gui.set_text(self.timer, string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60))
     end
-    self.view:on_message(message_id, message, sender)
+    self.druid:on_message(message_id, message, sender)
 end
 
 function M.final(self)
-    self.view:final()
+    self.druid:final()
 end
 
 return M
